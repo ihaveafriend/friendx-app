@@ -316,6 +316,71 @@ final class FriendXStore: ObservableObject {
         }
     }
 
+    // MARK: - Auth: Google / X through Friend ID (ASWebAuthenticationSession + PKCE)
+
+    func signInWithSocial(_ provider: String) async {
+        guard provider == "google" || provider == "x" else { return }
+        isAuthBusy = true
+        authError = nil
+        defer { isAuthBusy = false }
+
+        let verifier = Self.randomURLSafe(32)
+        let appState = Self.randomURLSafe(24)
+        var comps = URLComponents(url: URL(string: "oauth/\(provider)/start", relativeTo: config.idBase)!.absoluteURL, resolvingAgainstBaseURL: false)!
+        comps.queryItems = [
+            URLQueryItem(name: "app_state", value: appState),
+            URLQueryItem(name: "code_challenge", value: Self.pkceChallenge(for: verifier)),
+            URLQueryItem(name: "signup_source", value: "ios_app")
+        ]
+        guard let authURL = comps.url else { authError = "登录地址无效"; return }
+
+        do {
+            let callbackURL: URL = try await withCheckedThrowingContinuation { cont in
+                let session = ASWebAuthenticationSession(url: authURL, callbackURLScheme: "top.friendx.wrapper") { url, err in
+                    if let err { cont.resume(throwing: err); return }
+                    guard let url else { cont.resume(throwing: URLError(.badServerResponse)); return }
+                    cont.resume(returning: url)
+                }
+                session.presentationContextProvider = anchor
+                session.prefersEphemeralWebBrowserSession = false
+                session.start()
+            }
+            let items = URLComponents(url: callbackURL, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            let gotState = items.first(where: { $0.name == "state" })?.value
+            guard gotState == appState else {
+                authError = "登录回调校验失败"
+                return
+            }
+            if let message = items.first(where: { $0.name == "error" })?.value, !message.isEmpty {
+                authError = message
+                return
+            }
+            guard let code = items.first(where: { $0.name == "code" })?.value, !code.isEmpty else {
+                authError = "登录未完成，请重试。"
+                return
+            }
+            var req = URLRequest(url: URL(string: "api/native/oauth/exchange", relativeTo: config.idBase)!.absoluteURL)
+            req.httpMethod = "POST"
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try JSONSerialization.data(withJSONObject: ["code": code, "code_verifier": verifier])
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            if (200...299).contains(status) {
+                try saveTokenPayload(data)
+                await bootstrapSignedIn()
+            } else if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let msg = obj["message"] as? String {
+                authError = msg
+            } else {
+                authError = "登录失败（\(status)），请重试。"
+            }
+        } catch {
+            if (error as NSError).code != ASWebAuthenticationSessionError.canceledLogin.rawValue {
+                authError = "登录未完成，请重试。"
+            }
+        }
+    }
+
     // MARK: - Auth: Friend ID Web PKCE (for existing Friend ID / Chat accounts)
 
     func signInWithFriendIDWeb() async {

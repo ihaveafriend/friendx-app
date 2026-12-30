@@ -91,7 +91,7 @@ struct Day1TabView: View {
 
             if !store.isSignedIn {
                 ScrollView {
-                    AuthCardView(store: store, headline: "欢迎来到 FriendX", subheadline: "登录或免费注册 Friend ID，开启你的 Day1 个人 AI 教练（每日免费 20 次对话）。")
+                    AuthCardView(store: store, headline: "欢迎来到 FriendX", subheadline: "使用 Apple、Google 或 X 登录 Friend ID，开启你的 Day1 个人 AI 教练（每日免费 20 次对话）。")
                         .padding(20)
                 }
             } else {
@@ -794,17 +794,15 @@ struct AgentsTabView: View {
     }
 }
 
-// MARK: - Auth Card (Sign in with Apple + Email Register/Login + Friend ID Web PKCE)
+// MARK: - Auth Card (Sign in with Apple, Google, X; test password login)
 
 struct AuthCardView: View {
     @ObservedObject var store: FriendXStore
     let headline: String
     let subheadline: String
 
-    @State private var mode = 0 // 0 = Register, 1 = Login
     @State private var email = ""
     @State private var password = ""
-    @State private var nickname = ""
     @State private var safariURL: URL?
 
     var body: some View {
@@ -851,39 +849,32 @@ struct AuthCardView: View {
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .disabled(store.isAuthBusy)
 
-            HStack {
-                Rectangle().fill(Color.secondary.opacity(0.25)).frame(height: 0.5)
-                Text("或使用邮箱").font(.caption).foregroundStyle(.secondary)
-                Rectangle().fill(Color.secondary.opacity(0.25)).frame(height: 0.5)
-            }
-
-            // 2. Native Email Register / Login (creates universal Friend ID account)
-            Picker("方式", selection: $mode) {
-                Text("注册新账号").tag(0)
-                Text("邮箱登录").tag(1)
-            }
-            .pickerStyle(.segmented)
-
-            VStack(spacing: 10) {
-                if mode == 0 {
-                    TextField("昵称（可选）", text: $nickname)
-                        .textContentType(.nickname)
-                        .padding(12)
-                        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            // 2. Google and X via Friend ID (ASWebAuthenticationSession + PKCE)
+            Button {
+                Task { await store.signInWithSocial("google") }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "g.circle.fill")
+                    Text("使用 Google 继续").fontWeight(.semibold)
                 }
-                TextField("邮箱地址", text: $email)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .keyboardType(.emailAddress)
-                    .textContentType(.emailAddress)
-                    .padding(12)
-                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-
-                SecureField(mode == 0 ? "设置密码（至少 8 位）" : "密码", text: $password)
-                    .textContentType(mode == 0 ? .newPassword : .password)
-                    .padding(12)
-                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .frame(maxWidth: .infinity)
+                .frame(height: 48)
             }
+            .buttonStyle(.bordered)
+            .disabled(store.isAuthBusy)
+
+            Button {
+                Task { await store.signInWithSocial("x") }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "xmark")
+                    Text("使用 X 继续").fontWeight(.semibold)
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 48)
+            }
+            .buttonStyle(.bordered)
+            .disabled(store.isAuthBusy)
 
             if let err = store.authError {
                 Text(err)
@@ -892,35 +883,35 @@ struct AuthCardView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            Button {
-                Task {
-                    if mode == 0 {
-                        await store.registerWithEmail(email: email, password: password, nickname: nickname)
-                    } else {
-                        await store.loginWithEmail(email: email, password: password)
+            // 3. App Review only: existing account password login. No signup, no reset.
+            DisclosureGroup("账号密码登录（测试账号）") {
+                VStack(spacing: 10) {
+                    TextField("账号 / 邮箱", text: $email)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.emailAddress)
+                        .textContentType(.username)
+                        .padding(12)
+                        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    SecureField("密码", text: $password)
+                        .textContentType(.password)
+                        .padding(12)
+                        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    Button {
+                        Task { await store.loginWithEmail(email: email, password: password) }
+                    } label: {
+                        Text("登录")
+                            .fontWeight(.semibold)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 42)
                     }
+                    .buttonStyle(.bordered)
+                    .disabled(store.isAuthBusy || email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || password.isEmpty)
                 }
-            } label: {
-                HStack {
-                    if store.isAuthBusy { ProgressView().tint(.white) }
-                    Text(mode == 0 ? "免费注册 Friend ID" : "登录 Friend ID")
-                        .fontWeight(.semibold)
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: 46)
+                .padding(.top, 8)
             }
-            .buttonStyle(.borderedProminent)
-            .disabled(store.isAuthBusy || email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || password.isEmpty)
-
-            // 3. Existing Friend ID Web OAuth PKCE Login
-            Button {
-                Task { await store.signInWithFriendIDWeb() }
-            } label: {
-                Text("已有旧版 Friend ID？使用网页登录")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-            .disabled(store.isAuthBusy)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
 
             HStack(spacing: 14) {
                 Button("隐私政策") { safariURL = URL(string: "https://friendx.top/privacy") }
@@ -986,7 +977,7 @@ struct SettingsSheetView: View {
                     }
                 } else {
                     Section("账号") {
-                        Text("当前为访客模式，可浏览 News。切换到 Day1 即可登录或免费注册 Friend ID。")
+                        Text("当前为访客模式，可浏览 News。切换到 Day1 即可用 Apple、Google 或 X 登录 Friend ID。")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
