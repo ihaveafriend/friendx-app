@@ -1,0 +1,1563 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "FriendX App API",
+    "version": "1.0.0-candidate",
+    "description": "Public standard read contract. Local candidate; not published and no production API host assigned. All public products use official existing public sources. Protected routes are reserved until Friend ID access-token issuer/audience, revocation, membership and product read adapters are approved and implemented. No write operations or live API keys."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:14003",
+      "description": "Only localhost candidate; not a public production endpoint"
+    }
+  ],
+  "paths": {
+    "/v1/catalog": {
+      "get": {
+        "operationId": "getCatalog",
+        "summary": "Public FriendX catalogue, directly adapted from official catalog.json",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Source unavailable/invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/news": {
+      "get": {
+        "operationId": "getNews",
+        "summary": "Public official news, statements and radar; no reading history",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Source unavailable/invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/openapi.json": {
+      "get": {
+        "operationId": "getContract",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OpenAPI 3.1 JSON contract",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/capabilities": {
+      "get": {
+        "operationId": "getCapabilities",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Capability paths and availability, no user data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workspaces/{workspaceId}/day1": {
+      "get": {
+        "operationId": "listDay1",
+        "summary": "Read authorized day1 in the member's workspace",
+        "description": "Future identity/data binding; route currently fails closed. Requires signed, scoped access token and independently verified active membership. No owner/admin bypass of private records.",
+        "security": [
+          {
+            "FriendIDBearer": []
+          }
+        ],
+        "x-required-scope": "day1:read",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Day1Response"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or workspace membership denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Source unavailable/invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Identity or authorized source not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workspaces/{workspaceId}/ideas": {
+      "get": {
+        "operationId": "listIdeas",
+        "summary": "Read authorized ideas in the member's workspace",
+        "description": "Future identity/data binding; route currently fails closed. Requires signed, scoped access token and independently verified active membership. No owner/admin bypass of private records.",
+        "security": [
+          {
+            "FriendIDBearer": []
+          }
+        ],
+        "x-required-scope": "ideas:read",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdeasResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or workspace membership denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Source unavailable/invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Identity or authorized source not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workspaces/{workspaceId}/tasks": {
+      "get": {
+        "operationId": "listTasks",
+        "summary": "Read authorized tasks in the member's workspace",
+        "description": "Future identity/data binding; route currently fails closed. Requires signed, scoped access token and independently verified active membership. No owner/admin bypass of private records.",
+        "security": [
+          {
+            "FriendIDBearer": []
+          }
+        ],
+        "x-required-scope": "tasks:read",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TasksResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or workspace membership denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Source unavailable/invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Identity or authorized source not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workspaces/{workspaceId}/agents": {
+      "get": {
+        "operationId": "listAgents",
+        "summary": "Read authorized agents in the member's workspace",
+        "description": "Future identity/data binding; route currently fails closed. Requires signed, scoped access token and independently verified active membership. No owner/admin bypass of private records.",
+        "security": [
+          {
+            "FriendIDBearer": []
+          }
+        ],
+        "x-required-scope": "agents:read",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or workspace membership denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Source unavailable/invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Identity or authorized source not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workspaces/{workspaceId}/day1/chat/stream": {
+      "post": {
+        "operationId": "day1AdvisorChatStream",
+        "summary": "Day1 adviser chat (reserved, disabled until tenant-safe backend)",
+        "description": "Future SSE progress and final reply. The current legacy Day1 adapter uses a global store and shared static bearer, and is deliberately not invoked. Client never receives company/provider credentials. No model consumption, account data read or inference by this candidate; currently returns 401, 403 or 503 JSON.",
+        "security": [
+          {
+            "FriendIDBearer": []
+          }
+        ],
+        "x-required-scope": "day1:chat",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "messages"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "messages": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "role",
+                        "content"
+                      ],
+                      "properties": {
+                        "role": {
+                          "enum": [
+                            "user",
+                            "assistant"
+                          ]
+                        },
+                        "content": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 8000
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Future SSE (not enabled). Events: progress with stage; done with reply; error with safe error code; no private context in transport logs.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or workspace membership denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Source unavailable/invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Identity or authorized source not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "schema": {
+            "const": "friendx.app/1"
+          },
+          "status": {
+            "const": "unavailable"
+          },
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "schema",
+          "status",
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "CatalogData": {
+        "type": "object",
+        "properties": {
+          "directory_schema": {
+            "const": "friendx.catalog/1"
+          },
+          "directory_version": {
+            "type": "string"
+          },
+          "generated_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "object",
+                  "properties": {
+                    "zh": {
+                      "type": "string"
+                    },
+                    "en": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "zh",
+                    "en"
+                  ],
+                  "additionalProperties": false
+                },
+                "homepage": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uri"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "status",
+                "description",
+                "homepage"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "directory_schema",
+          "directory_version",
+          "generated_at",
+          "name",
+          "count",
+          "services"
+        ],
+        "additionalProperties": false
+      },
+      "NewsData": {
+        "type": "object",
+        "properties": {
+          "today": {
+            "type": "string",
+            "format": "date"
+          },
+          "counts": {
+            "type": "object",
+            "properties": {
+              "news": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "statements": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "radar": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "news",
+              "statements",
+              "radar"
+            ],
+            "additionalProperties": false
+          },
+          "news": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "date": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "source": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string",
+                  "format": "uri"
+                },
+                "category": {
+                  "enum": [
+                    "news",
+                    "statements",
+                    "radar"
+                  ]
+                },
+                "version": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "zh": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string"
+                    },
+                    "summary": {
+                      "type": "string"
+                    },
+                    "insight": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "summary",
+                    "insight"
+                  ],
+                  "additionalProperties": false
+                },
+                "en": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string"
+                    },
+                    "summary": {
+                      "type": "string"
+                    },
+                    "insight": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "summary",
+                    "insight"
+                  ],
+                  "additionalProperties": false
+                },
+                "recommended": {
+                  "type": "boolean"
+                },
+                "has_immersive_view": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "date",
+                "source",
+                "url",
+                "category",
+                "version",
+                "zh",
+                "en",
+                "recommended",
+                "has_immersive_view"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "statements": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "date": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "source": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string",
+                  "format": "uri"
+                },
+                "category": {
+                  "enum": [
+                    "news",
+                    "statements",
+                    "radar"
+                  ]
+                },
+                "version": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "zh": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string"
+                    },
+                    "summary": {
+                      "type": "string"
+                    },
+                    "insight": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "summary",
+                    "insight"
+                  ],
+                  "additionalProperties": false
+                },
+                "en": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string"
+                    },
+                    "summary": {
+                      "type": "string"
+                    },
+                    "insight": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "summary",
+                    "insight"
+                  ],
+                  "additionalProperties": false
+                },
+                "recommended": {
+                  "type": "boolean"
+                },
+                "has_immersive_view": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "date",
+                "source",
+                "url",
+                "category",
+                "version",
+                "zh",
+                "en",
+                "recommended",
+                "has_immersive_view"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "radar": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "date": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "source": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string",
+                  "format": "uri"
+                },
+                "category": {
+                  "enum": [
+                    "news",
+                    "statements",
+                    "radar"
+                  ]
+                },
+                "version": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "zh": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string"
+                    },
+                    "summary": {
+                      "type": "string"
+                    },
+                    "insight": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "summary",
+                    "insight"
+                  ],
+                  "additionalProperties": false
+                },
+                "en": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string"
+                    },
+                    "summary": {
+                      "type": "string"
+                    },
+                    "insight": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "summary",
+                    "insight"
+                  ],
+                  "additionalProperties": false
+                },
+                "recommended": {
+                  "type": "boolean"
+                },
+                "has_immersive_view": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "date",
+                "source",
+                "url",
+                "category",
+                "version",
+                "zh",
+                "en",
+                "recommended",
+                "has_immersive_view"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "today",
+          "counts",
+          "news",
+          "statements",
+          "radar"
+        ],
+        "additionalProperties": false
+      },
+      "CatalogResponse": {
+        "type": "object",
+        "properties": {
+          "schema": {
+            "const": "friendx.app/1"
+          },
+          "resource": {
+            "const": "catalog"
+          },
+          "status": {
+            "const": "ready"
+          },
+          "source": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string",
+                "format": "uri"
+              },
+              "fetched_at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "url",
+              "fetched_at"
+            ],
+            "additionalProperties": false
+          },
+          "data": {
+            "$ref": "#/components/schemas/CatalogData"
+          }
+        },
+        "required": [
+          "schema",
+          "resource",
+          "status",
+          "source",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "NewsResponse": {
+        "type": "object",
+        "properties": {
+          "schema": {
+            "const": "friendx.app/1"
+          },
+          "resource": {
+            "const": "news"
+          },
+          "status": {
+            "const": "ready"
+          },
+          "source": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string",
+                "format": "uri"
+              },
+              "fetched_at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "url",
+              "fetched_at"
+            ],
+            "additionalProperties": false
+          },
+          "data": {
+            "$ref": "#/components/schemas/NewsData"
+          }
+        },
+        "required": [
+          "schema",
+          "resource",
+          "status",
+          "source",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "Day1Response": {
+        "type": "object",
+        "properties": {
+          "schema": {
+            "const": "friendx.app/1"
+          },
+          "resource": {
+            "const": "day1"
+          },
+          "status": {
+            "const": "ready"
+          },
+          "scope": {
+            "const": "workspace"
+          },
+          "workspace_id": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "title": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "body": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "status": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "created_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "updated_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "items",
+              "count"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "schema",
+          "resource",
+          "status",
+          "scope",
+          "workspace_id",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "IdeasResponse": {
+        "type": "object",
+        "properties": {
+          "schema": {
+            "const": "friendx.app/1"
+          },
+          "resource": {
+            "const": "ideas"
+          },
+          "status": {
+            "const": "ready"
+          },
+          "scope": {
+            "const": "workspace"
+          },
+          "workspace_id": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "title": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "body": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "status": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "created_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "updated_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "items",
+              "count"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "schema",
+          "resource",
+          "status",
+          "scope",
+          "workspace_id",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "TasksResponse": {
+        "type": "object",
+        "properties": {
+          "schema": {
+            "const": "friendx.app/1"
+          },
+          "resource": {
+            "const": "tasks"
+          },
+          "status": {
+            "const": "ready"
+          },
+          "scope": {
+            "const": "workspace"
+          },
+          "workspace_id": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "title": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "body": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "status": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "due_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "created_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "updated_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "items",
+              "count"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "schema",
+          "resource",
+          "status",
+          "scope",
+          "workspace_id",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "AgentsResponse": {
+        "type": "object",
+        "properties": {
+          "schema": {
+            "const": "friendx.app/1"
+          },
+          "resource": {
+            "const": "agents"
+          },
+          "status": {
+            "const": "ready"
+          },
+          "scope": {
+            "const": "workspace"
+          },
+          "workspace_id": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "name": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "description": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "status": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "updated_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "items",
+              "count"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "schema",
+          "resource",
+          "status",
+          "scope",
+          "workspace_id",
+          "data"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "securitySchemes": {
+      "FriendIDBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "Future Friend ID API access token",
+        "description": "Not an ID token, not a password; exact issuer https://id.friendx.top, audience friendx-app-api, requested workspace read scope. Production authorization server/client registration pending; no real token issued."
+      }
+    }
+  }
+}

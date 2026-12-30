@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>FriendX App · 设计样品</title><link rel="stylesheet" href="/app/preview.css"><script defer src="/app/preview.js"></script></head>
+<body>
+<div class="shell" id="shell">
+<header class="bar"><button id="menu" aria-label="所有产品" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><div class="brand"><img src="https://friendx.top/assets/friend-day1-icon.png" alt="Day1"><strong>Day1</strong></div><a class="round" href="/app/" aria-label="安装说明"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg></a></header>
+<main><div class="chat-history" role="log" aria-label="Day1 对话历史"><small class="chat-pending">Day1 对话待接入</small></div><div class="composer"><button disabled aria-label="添加附件"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><input disabled aria-label="消息输入" placeholder="和 Day1 聊聊…"><button disabled aria-label="语音输入"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3"/></svg></button><button aria-label="发送消息（尚未接入）" disabled class="send"><svg viewBox="0 0 24 24"><path d="M12 18V6m-5 5 5-5 5 5"/></svg></button></div></main>
+<nav class="dock" aria-label="底部导航">
+<a class="selected" href="https://friendx.top/#day1" aria-current="page" aria-label="Day1"><svg viewBox="0 0 24 24"><path d="M20 11.5A8 8 0 0 1 12 19a9 9 0 0 1-3-.5L4.5 20l1.2-3.8A7.7 7.7 0 0 1 4 11.5a8 8 0 1 1 16 0z"/></svg></a>
+<a href="https://news.friendx.top/" aria-label="News"><svg viewBox="0 0 24 24"><rect x="5" y="4" width="15" height="16" rx="2"/><path d="M9 8h7M9 12h7M9 16h7M5 8H3v10a2 2 0 0 0 2 2"/></svg></a>
+<button disabled title="Ideas 尚未接入" aria-label="Ideas，尚未接入"><svg viewBox="0 0 24 24"><path d="M8 16c0-2-3-3-3-7a7 7 0 0 1 14 0c0 4-3 5-3 7zM9 20h6M9 17h6"/></svg></button>
+<button disabled title="Tasks 尚无已验证网页入口" aria-label="Tasks，尚未接入"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 3 3 5-6"/></svg></button>
+<button disabled title="Agents 个人或组织空间待接入" aria-label="Agents，尚未接入"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 19v-2a5 5 0 0 1 10 0v2M15 5a3 3 0 0 1 0 6M16 13a5 5 0 0 1 5 5v1"/></svg></button>
+</nav>
+</div>
+<div id="scrim" class="scrim" hidden></div>
+<aside id="drawer" class="drawer" aria-label="所有产品" hidden>
+<div class="drawer-head"><img src="/app/icons/friendx-192.png" alt=""><b>FriendX</b><button id="close" aria-label="关闭菜单">×</button></div>
+<a class="catalog-main" href="https://friendx.top/#products">全部产品 <span>↗</span></a>
+<div id="catalog" class="catalog" aria-live="polite"><small>正在读取当前官网目录…</small></div>
+</aside>
+</body></html>
