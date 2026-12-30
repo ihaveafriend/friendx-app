@@ -1,3 +1,6 @@
+import http from 'node:http';
+import { gzipSync } from 'node:zlib';
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -140,6 +143,9 @@ export function createApp({
  ensureUserWorkspace=null,
  day1Tenant=null,
  day1Chat=null,
+ newsUpstream=null,
+ dailyQuotaLimit=20,
+ deleteIdentityAccount=null,
  issuer=ISSUER,
  clock=Date.now,
  privateOrigins=[],
@@ -166,21 +172,54 @@ export function createApp({
   if(!map.has(key)&&map.size>=5000)return false;
   let b=map.get(key);if(!b||b.until<=now){b={until:now+60000,n:0};map.set(key,b)}return ++b.n<=limit;
  }
- async function publicData(kind){
-  const src=kind==='catalog'?CATALOG:NEWS;
-  const former=cache.get(kind);
-  if(former&&former.expires>clock())return former;
+ async function fetchPublicFresh(kind){
   if(inflight.has(kind))return inflight.get(kind);
+  const src=kind==='catalog'?CATALOG:NEWS;
+  const fetchUrl=(kind==='news'&&newsUpstream)?newsUpstream:src;
   const promise=(async()=>{
-   const r=await fetcher(src,{method:'GET',headers:{accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(8000)});
-   const raw=await boundedJson(r);
+   let raw;
+   if(kind==='news'&&newsUpstream&&newsUpstream.startsWith('http://127.0.0.1:')){
+    raw=await new Promise((resolve,reject)=>{
+     const req=http.get(newsUpstream,{headers:{host:'news.friendx.top','x-forwarded-proto':'https',accept:'application/json'},timeout:8000},(res)=>{
+      if(res.statusCode!==200){res.resume();return reject(new Error('upstream_'+res.statusCode));}
+      const chunks=[];let total=0;
+      res.on('data',(c)=>{total+=c.length;if(total>2*1024*1024){req.destroy();reject(new Error('too_large'));}else chunks.push(c);});
+      res.on('end',()=>{try{resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));}catch(e){reject(e);}});
+     });
+     req.on('error',reject);
+     req.on('timeout',()=>{req.destroy();reject(new Error('timeout'));});
+    });
+   }else{
+    const r=await fetcher(fetchUrl,{method:'GET',headers:{accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(8000)});
+    raw=await boundedJson(r);
+   }
    const data=kind==='catalog'?normalizeCatalog(raw):normalizeNews(raw);
-   const entry={source_url:src,fetched_at:new Date(clock()).toISOString(),data,expires:clock()+30000};
+   const fetched_at=new Date(clock()).toISOString();
+   const bodyObj={schema:'friendx.app/1',resource:kind,status:'ready',source:{url:src,fetched_at},data};
+   const jsonBuf=Buffer.from(JSON.stringify(bodyObj),'utf8');
+   const gzBuf=gzipSync(jsonBuf,{level:6});
+   const etag='W/"'+createHash('sha256').update(jsonBuf).digest('hex').slice(0,16)+'"';
+   const nowMs=clock();
+   const entry={source_url:src,fetched_at,data,jsonBuf,gzBuf,etag,expires:nowMs+60000,staleUntil:nowMs+600000};
    cache.set(kind,entry);return entry;
   })();
   inflight.set(kind,promise);
   try{return await promise}finally{inflight.delete(kind)}
  }
+ async function publicData(kind){
+  const former=cache.get(kind);
+  const nowMs=clock();
+  if(former&&former.expires>nowMs)return former;
+  if(former&&former.staleUntil>nowMs){
+   fetchPublicFresh(kind).catch(()=>{});
+   return former;
+  }
+  return fetchPublicFresh(kind);
+ }
+ // Warm news cache on startup and refresh every 60s in background
+ fetchPublicFresh('news').catch(()=>{});
+ const newsWarmTimer=setInterval(()=>{fetchPublicFresh('news').catch(()=>{})},60000);
+ newsWarmTimer.unref();
  async function handler(req,res){
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Cache-Control','no-store');
@@ -199,21 +238,25 @@ export function createApp({
   const convMsgs=/^\/v1\/workspaces\/([A-Za-z0-9][A-Za-z0-9_.-]{0,127})\/day1\/conversations\/([A-Za-z0-9][A-Za-z0-9_.-]{0,127})\/messages$/.exec(path);
   const memList=/^\/v1\/workspaces\/([A-Za-z0-9][A-Za-z0-9_.-]{0,127})\/day1\/memories$/.exec(path);
   const memDel=/^\/v1\/workspaces\/([A-Za-z0-9][A-Za-z0-9_.-]{0,127})\/day1\/memories\/([A-Za-z0-9][A-Za-z0-9_.-]{0,127})$/.exec(path);
+  const accountRoute=path==='/v1/account';
+  const quotaRoute=/^\/v1\/workspaces\/([A-Za-z0-9][A-Za-z0-9_.-]{0,127})\/day1\/quota$/.exec(path);
+  const ideaItem=/^\/v1\/workspaces\/([A-Za-z0-9][A-Za-z0-9_.-]{0,127})\/ideas\/([A-Za-z0-9][A-Za-z0-9_.-]{0,127})$/.exec(path);
+  const taskItem=/^\/v1\/workspaces\/([A-Za-z0-9][A-Za-z0-9_.-]{0,127})\/tasks\/([A-Za-z0-9][A-Za-z0-9_.-]{0,127})$/.exec(path);
 
-  if(!publicRoute&&!meRoute&&!pm&&!advisor&&!convList&&!convMsgs&&!memList&&!memDel)return response(res,404);
+  if(!publicRoute&&!meRoute&&!accountRoute&&!quotaRoute&&!pm&&!advisor&&!convList&&!convMsgs&&!memList&&!memDel&&!ideaItem&&!taskItem)return response(res,404);
 
-  const expectedMethod=advisor?'POST':(memDel?'DELETE':'GET');
-  if(publicRoute)publicHeaders(res);else privateCORS(res,req.headers.origin,origins,expectedMethod);
+  const allowedMethods=advisor?['POST']:(memDel||accountRoute||ideaItem?['DELETE']:(taskItem?['PATCH','DELETE']:(pm&&(pm[2]==='ideas'||pm[2]==='tasks')?['GET','POST']:(publicRoute?['GET','HEAD']:['GET']))));
+  const expectedMethod=allowedMethods[0];
+  if(publicRoute)publicHeaders(res);else privateCORS(res,req.headers.origin,origins,allowedMethods.join(', '));
   const clientIp=(trustLoopbackProxy&&(req.socket.remoteAddress==='127.0.0.1'||req.socket.remoteAddress==='::ffff:127.0.0.1')&&typeof req.headers['x-real-ip']==='string'&&req.headers['x-real-ip'].trim())?req.headers['x-real-ip'].trim():(req.socket.remoteAddress||'unknown');
   if(!take(buckets,clientIp,120)){res.setHeader('Retry-After','60');return response(res,429);}
-  ensure(!u.search,400);
+  if(path!=='/v1/news')ensure(!u.search,400);
 
   if(req.method==='OPTIONS'){
    if(!publicRoute&&!origins.has(req.headers.origin))return response(res,403);
-   ensure(!req.headers['access-control-request-method']||req.headers['access-control-request-method']===expectedMethod,405);
    return json(res,200,{status:'ok'});
   }
-  if(req.method!==expectedMethod){res.setHeader('Allow',expectedMethod+', OPTIONS');return response(res,405);}
+  if(!allowedMethods.includes(req.method)){res.setHeader('Allow',allowedMethods.join(', ')+', OPTIONS');return response(res,405);}
 
   if(path==='/openapi.json'||path==='/v1/openapi.json'){
    res.setHeader('Cache-Control','public, max-age=60');return json(res,200,OPENAPI);
@@ -227,9 +270,33 @@ export function createApp({
   if(path==='/v1/catalog'||path==='/v1/news'){
    const resource=path.slice(4);
    try{
-    const {data,source_url,fetched_at}=await publicData(resource);
-    res.setHeader('Cache-Control','public, max-age=30');
-    return json(res,200,{schema:'friendx.app/1',resource,status:'ready',source:{url:source_url,fetched_at},data});
+    const entry=await publicData(resource);
+    res.setHeader('Cache-Control','public, max-age=60, stale-while-revalidate=300');
+    res.setHeader('Vary','Accept-Encoding');
+    const acceptGz=typeof req.headers['accept-encoding']==='string'&&req.headers['accept-encoding'].includes('gzip');
+    if(path==='/v1/news'&&u.search){
+     const cat=u.searchParams.get('category');
+     const limit=Math.min(Math.max(1,Number(u.searchParams.get('limit')||50)||50),100);
+     const offset=Math.max(0,Number(u.searchParams.get('offset')||0)||0);
+     const sliced={today:entry.data.today,counts:entry.data.counts};
+     for(const k of ['news','statements','radar']){
+      if(!cat||cat===k)sliced[k]=(entry.data[k]||[]).slice(offset,offset+limit);
+      else sliced[k]=[];
+     }
+     const buf=Buffer.from(JSON.stringify({schema:'friendx.app/1',resource,status:'ready',source:{url:entry.source_url,fetched_at:entry.fetched_at},pagination:{category:cat||'all',limit,offset},data:sliced}),'utf8');
+     res.statusCode=200;
+     res.setHeader('Content-Type','application/json; charset=utf-8');
+     if(req.method==='HEAD'){res.end();return;}
+     if(acceptGz){const gz=gzipSync(buf,{level:6});res.setHeader('Content-Encoding','gzip');res.setHeader('Content-Length',String(gz.length));res.end(gz);return;}
+     res.setHeader('Content-Length',String(buf.length));res.end(buf);return;
+    }
+    res.setHeader('ETag',entry.etag);
+    if(req.headers['if-none-match']===entry.etag){res.statusCode=304;res.end();return;}
+    res.statusCode=200;
+    res.setHeader('Content-Type','application/json; charset=utf-8');
+    if(req.method==='HEAD'){res.end();return;}
+    if(acceptGz){res.setHeader('Content-Encoding','gzip');res.setHeader('Content-Length',String(entry.gzBuf.length));res.end(entry.gzBuf);return;}
+    res.setHeader('Content-Length',String(entry.jsonBuf.length));res.end(entry.jsonBuf);return;
    }catch{return response(res,502,'public_source_unavailable')}
   }
 
@@ -248,19 +315,61 @@ export function createApp({
    if(!p.scopes.includes('day1:read')&&!p.scopes.includes('day1:chat'))return response(res,403);
    try{
     const profile=await ensureUserWorkspace({issuer:p.iss,subject:p.sub,nickname:typeof p.nickname==='string'?p.nickname:''});
-    return json(res,200,{schema:'friendx.app/1',resource:'me',status:'ready',data:profile});
+    const quota=day1Tenant?.getDailyQuota?day1Tenant.getDailyQuota({issuer:p.iss,subject:p.sub,dailyLimit:dailyQuotaLimit}):null;
+    return json(res,200,{schema:'friendx.app/1',resource:'me',status:'ready',data:{...profile,quota}});
    }catch{return response(res,502,'workspace_source_unavailable')}
   }
+  if(accountRoute){
+   try{
+    if(day1Tenant?.deleteAccountData)day1Tenant.deleteAccountData({issuer:p.iss,subject:p.sub});
+    if(typeof deleteIdentityAccount==='function')await deleteIdentityAccount(p.sub);
+    return json(res,200,{schema:'friendx.app/1',resource:'account',status:'deleted',subject:p.sub});
+   }catch{return response(res,502,'account_deletion_failed')}
+  }
 
-  const workspace=(advisor||convList||convMsgs||memList||memDel||pm)[1];
-  const kind=advisor||convList||convMsgs||memList||memDel?'day1':pm[2];
-  const scope=advisor?'day1:chat':'day1:read';
-  const reqScope=pm?scopeFor(kind):scope;
+  const workspace=(advisor||convList||convMsgs||memList||memDel||quotaRoute||ideaItem||taskItem||pm)[1];
+  const kind=advisor||convList||convMsgs||memList||memDel||quotaRoute?'day1':(ideaItem?'ideas':(taskItem?'tasks':pm[2]));
+  const reqScope=advisor?'day1:chat':'day1:read';
   if(!p.scopes.includes(reqScope))return response(res,403);
 
   let membership;try{membership=await getMembership({issuer:p.iss,subject:p.sub,workspace});}catch{return response(res,503,'membership_source_unavailable');}
   if(!membership||membership.workspace_id!==workspace||membership.subject!==p.sub||membership.issuer!==p.iss||membership.active!==true||
       !validID(membership.role)||!Array.isArray(membership.scopes)||!membership.scopes.includes(reqScope))return response(res,403);
+
+  if(quotaRoute){
+   if(!day1Tenant?.getDailyQuota)return response(res,503,'day1_tenant_not_configured');
+   return json(res,200,{schema:'friendx.app/1',resource:'day1_quota',status:'ready',workspace_id:workspace,data:day1Tenant.getDailyQuota({issuer:p.iss,subject:p.sub,dailyLimit:dailyQuotaLimit})});
+  }
+  if(pm&&pm[2]==='ideas'&&req.method==='POST'){
+   const body=await readReqJson(req);
+   const title=typeof body?.title==='string'?body.title.trim():'';
+   if(!title||title.length>160)return response(res,400);
+   const item=day1Tenant.createIdea({issuer:p.iss,workspace,subject:p.sub,title,body:typeof body?.body==='string'?body.body:''});
+   return json(res,201,{schema:'friendx.app/1',resource:'ideas',status:'created',workspace_id:workspace,data:item});
+  }
+  if(ideaItem){
+   const ok=day1Tenant.deleteIdea({issuer:p.iss,workspace,subject:p.sub,ideaId:ideaItem[2]});
+   if(!ok)return response(res,404);
+   return json(res,200,{schema:'friendx.app/1',resource:'ideas',status:'deleted',workspace_id:workspace,id:ideaItem[2]});
+  }
+  if(pm&&pm[2]==='tasks'&&req.method==='POST'){
+   const body=await readReqJson(req);
+   const title=typeof body?.title==='string'?body.title.trim():'';
+   if(!title||title.length>160)return response(res,400);
+   const item=day1Tenant.createTask({issuer:p.iss,workspace,subject:p.sub,title,body:typeof body?.body==='string'?body.body:'',dueAt:typeof body?.due_at==='string'?body.due_at:null});
+   return json(res,201,{schema:'friendx.app/1',resource:'tasks',status:'created',workspace_id:workspace,data:item});
+  }
+  if(taskItem&&req.method==='PATCH'){
+   const body=await readReqJson(req);
+   const item=day1Tenant.toggleTask({issuer:p.iss,workspace,subject:p.sub,taskId:taskItem[2],status:body?.status});
+   if(!item)return response(res,404);
+   return json(res,200,{schema:'friendx.app/1',resource:'tasks',status:'updated',workspace_id:workspace,data:item});
+  }
+  if(taskItem&&req.method==='DELETE'){
+   const ok=day1Tenant.deleteTask({issuer:p.iss,workspace,subject:p.sub,taskId:taskItem[2]});
+   if(!ok)return response(res,404);
+   return json(res,200,{schema:'friendx.app/1',resource:'tasks',status:'deleted',workspace_id:workspace,id:taskItem[2]});
+  }
 
   if(convList){
    if(!day1Tenant)return response(res,503,'day1_tenant_not_configured');
@@ -290,6 +399,12 @@ export function createApp({
    const rawBody=await readReqJson(req);
    const {userMessage,conversationId}=validateChatBody(rawBody);
    if(!take(chatBuckets,subKey,chatRateLimit)){res.setHeader('Retry-After','60');return response(res,429,'chat_rate_limit');}
+   if(day1Tenant?.getDailyQuota){
+    const q=day1Tenant.getDailyQuota({issuer:p.iss,subject:p.sub,dailyLimit:dailyQuotaLimit});
+    if(q.remaining_today<=0){
+     return json(res,429,{schema:'friendx.app/1',status:'unavailable',error:{code:'quota_exceeded',message:'今日免费 AI 对话额度已用完（'+q.daily_limit+' 次/天），明日自动恢复。'},quota:q});
+    }
+   }
    if(activeStreams.has(subKey))return response(res,429,'concurrent_chat_in_progress');
    activeStreams.add(subKey);
    const ac=new AbortController();

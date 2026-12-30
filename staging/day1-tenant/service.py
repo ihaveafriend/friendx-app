@@ -41,9 +41,18 @@ INTERNAL_TOKEN_ENV = "DAY1_TENANT_INTERNAL_TOKEN"
 
 def _load_settings() -> Settings:
     env_file = DAY1_BACKEND / ".env"
-    if env_file.is_file():
-        return Settings(_env_file=str(env_file))
-    return Settings()
+    s = Settings(_env_file=str(env_file)) if env_file.is_file() else Settings()
+    ds = os.environ.get("DEEPSEEK_API_KEY", "").strip()
+    if ds:
+        s.deepseek_api_key = ds
+        if os.environ.get("DAY1_FORCE_PROVIDER", "").strip().lower() == "deepseek":
+            s.gemini_api_key = ""
+            s.anthropic_api_key = ""
+            s.openai_api_key = "" 
+    dm = os.environ.get("DEEPSEEK_MODEL", "").strip()
+    if dm:
+        s.deepseek_model = dm
+    return s
 
 
 def require_internal_token(
@@ -80,7 +89,11 @@ class TenantChatRequest(BaseModel):
 @app.get("/health")
 def health() -> dict[str, Any]:
     settings = _load_settings()
-    provider, ready = default_advisor_provider(settings)
+    forced = os.environ.get("DAY1_FORCE_PROVIDER", "").strip().lower()
+    if forced == "deepseek" and settings.deepseek_api_key.strip():
+        provider, ready = ("deepseek", True)
+    else:
+        provider, ready = default_advisor_provider(settings)
     mock = os.environ.get("DAY1_STAGING_MOCK_MODEL") == "1"
     return {
         "status": "ok",
@@ -114,11 +127,14 @@ async def _run_tenant_chat(payload: TenantChatRequest, emit) -> dict[str, Any]:
         }
 
     settings = _load_settings()
+    forced = os.environ.get("DAY1_FORCE_PROVIDER", "").strip().lower()
     req = AdvisorChatRequest(
         mode="evaluate",
         message=payload.message.strip(),
         advisor_name=(payload.advisor_name or "Day1 教练").strip(),
         history=[AdvisorHistoryItem(role=h.role, content=h.content) for h in payload.history],
+        provider=forced if forced in ("deepseek", "openai", "groq") else None,
+        model=settings.deepseek_model if forced == "deepseek" else None,
     )
     resolved = resolve_provider(settings, req)
     mem_objs = [

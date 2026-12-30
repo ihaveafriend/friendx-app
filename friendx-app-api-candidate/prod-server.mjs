@@ -31,10 +31,35 @@ async function main() {
     getMembership: (args) => store.getMembership(args),
     loadPrivate: ({ kind, issuer: iss, workspace, subject }) => {
       if (kind === 'day1') return store.loadPrivateDay1({ issuer: iss, workspace, subject });
+      if (kind === 'ideas') return store.listIdeas({ issuer: iss, workspace, subject }).map(r => ({ ...r, visibility: 'private' }));
+      if (kind === 'tasks') return store.listTasks({ issuer: iss, workspace, subject }).map(r => ({ ...r, visibility: 'private' }));
+      if (kind === 'agents') {
+        const now = new Date().toISOString();
+        return [
+          { id: 'agent_day1', workspace_id: workspace, visibility: 'private', owner_sub: subject, name: 'Day1 教练', description: '你的随身个人顾问，帮你拆解目标、推进第一步、记住重要信息。', status: 'active', updated_at: now },
+          { id: 'agent_news', workspace_id: workspace, visibility: 'private', owner_sub: subject, name: 'News 雷达', description: '每日精选 AI 与科技一手动态、关键表态与机会雷达。', status: 'active', updated_at: now },
+          { id: 'agent_ideas', workspace_id: workspace, visibility: 'private', owner_sub: subject, name: '灵感整理助手', description: '随时记下闪念和项目想法，沉淀成可执行的下一步。', status: 'active', updated_at: now },
+          { id: 'agent_tasks', workspace_id: workspace, visibility: 'private', owner_sub: subject, name: '行动清单助手', description: '把重要事项变成清晰待办，逐条完成。', status: 'active', updated_at: now },
+        ];
+      }
       return [];
     },
     day1Tenant: store,
     day1Chat,
+    newsUpstream: process.env.NEWS_UPSTREAM_URL || 'http://127.0.0.1:18431/feed',
+    dailyQuotaLimit: Number(process.env.DAILY_QUOTA_LIMIT || 20),
+    deleteIdentityAccount: async (subject) => {
+      const r = await fetch(friendIdLoopback + '/internal/accounts/delete', {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer ' + introspectionSecret,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ subject }),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!r.ok) throw new Error('friend_id_delete_failed_' + r.status);
+    },
     privateOrigins: ['https://friendx.top'],
     allowLoopbackOrigins: false,
     trustLoopbackProxy: true,
