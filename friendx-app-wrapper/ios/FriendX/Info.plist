@@ -15,8 +15,8 @@
 <key>CFBundleURLSchemes</key><array><string>top.friendx.wrapper</string></array>
 </dict></array>
 <key>FriendXStagingEnabled</key><false/>
-<key>FriendXStagingAPIBase</key><string></string>
-<key>FriendXStagingIDBase</key><string></string>
+<key>FriendXStagingAPIBase</key><string>https://friendx.top/app-api</string>
+<key>FriendXStagingIDBase</key><string>https://id.friendx.top</string>
 <key>LSRequiresIPhoneOS</key><true/>
 <key>UILaunchScreen</key><dict/>
 <key>NSMicrophoneUsageDescription</key><string>当你主动使用 FriendX 语音功能时，需要麦克风权限。</string>

@@ -10,8 +10,8 @@
   const q=new URLSearchParams(location.search);
   const code=q.get('code'),state=q.get('state'),err=q.get('error');
   if(err){el.textContent='登录未完成：'+err;return;}
-  const saved=JSON.parse(sessionStorage.getItem('fx_staging_pkce')||'null');
-  sessionStorage.removeItem('fx_staging_pkce');
+  const saved=JSON.parse(sessionStorage.getItem('fx_app_pkce')||'null');
+  sessionStorage.removeItem('fx_app_pkce');
   if(!saved||!code||state!==saved.state){el.textContent='登录状态已过期，请返回重试。';return;}
   const body=new URLSearchParams({
    grant_type:'authorization_code',
@@ -24,12 +24,12 @@
   const r=await fetch(saved.id_base+'/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});
   if(!r.ok){el.textContent='令牌交换失败 ('+r.status+')';return;}
   const tok=await r.json();
-  sessionStorage.setItem('fx_staging_tokens',JSON.stringify({
+  sessionStorage.setItem('fx_app_tokens',JSON.stringify({
    access_token:tok.access_token,
    refresh_token:tok.refresh_token||null,
    expires_at:Date.now()+((tok.expires_in||300)-15)*1000
   }));
-  location.replace(saved.return_to||'/app/preview.html?staging=1');
+  location.replace(saved.return_to||'/app/');
  }catch{el.textContent='登录处理失败，请返回重试。';}
 })();
 <\/script>

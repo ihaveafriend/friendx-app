@@ -144,6 +144,7 @@ export function createApp({
  clock=Date.now,
  privateOrigins=[],
  allowLoopbackOrigins=false,
+ trustLoopbackProxy=false,
  subjectRateLimit=40,
  chatRateLimit=20
 }={}){
@@ -203,7 +204,8 @@ export function createApp({
 
   const expectedMethod=advisor?'POST':(memDel?'DELETE':'GET');
   if(publicRoute)publicHeaders(res);else privateCORS(res,req.headers.origin,origins,expectedMethod);
-  if(!take(buckets,req.socket.remoteAddress||'unknown',120)){res.setHeader('Retry-After','60');return response(res,429);}
+  const clientIp=(trustLoopbackProxy&&(req.socket.remoteAddress==='127.0.0.1'||req.socket.remoteAddress==='::ffff:127.0.0.1')&&typeof req.headers['x-real-ip']==='string'&&req.headers['x-real-ip'].trim())?req.headers['x-real-ip'].trim():(req.socket.remoteAddress||'unknown');
+  if(!take(buckets,clientIp,120)){res.setHeader('Retry-After','60');return response(res,429);}
   ensure(!u.search,400);
 
   if(req.method==='OPTIONS'){

@@ -7,7 +7,8 @@ function trusted(v){try{const u=new URL(v);return u.protocol==='https:'&&!u.user
  let data=await response.json();if(!Array.isArray(data.services))throw Error();
  let rows=data.services.filter(x=>typeof x.name==='string');
  try{
-  const home=await fetch('/?wrapper=nav',{cache:'no-store'});
+  const navUrl=location.origin==='https://friendx.top'?'/':'/?wrapper=nav';
+  const home=await fetch(navUrl,{cache:'no-store'});
   if(home.ok){
    const doc=new DOMParser().parseFromString(await home.text(),'text/html');
    const seen=new Set(rows.filter(x=>trusted(x.homepage)).map(x=>new URL(x.homepage).href));
@@ -25,12 +26,14 @@ function trusted(v){try{const u=new URL(v);return u.protocol==='https:'&&!u.user
  for(const x of rows){let active=trusted(x.homepage),e=document.createElement(active?'a':'div');e.className='row';if(active)e.href=x.homepage;else e.setAttribute('aria-disabled','true');let name=document.createElement('strong');name.textContent=x.name;let badge=document.createElement('small');badge.textContent=({live:'在线',preview:'预览',demo:'演示',protected:'需授权',planned:'未上线',verifiedLink:'官网'})[x.status]||'查看';if(logos[x.id]){const icon=document.createElement('img');icon.src='https://friendx.top/friendx-menu-assets/'+logos[x.id];icon.alt='';icon.addEventListener('error',()=>icon.remove());e.append(icon)}else{const spacer=document.createElement('span');spacer.className='spacer-logo';e.append(spacer)}e.append(name,badge);list.append(e)}
 }catch{list.textContent='目录暂不可用，请通过官网全部产品查看。'}})();
 
-// Config-switchable staging Day1 wiring: inactive by default (?staging=1 enables).
+// Day1 chat wiring: active automatically on https://friendx.top (unless ?staging=0), or on localhost with ?staging=1.
 (()=>{
  const q=new URLSearchParams(location.search);
- if(q.get('staging')!=='1')return;
- const apiBase=(q.get('api')||'http://127.0.0.1:14003').replace(/\/$/,'');
- const idBase=(q.get('id')||'http://127.0.0.1:14035').replace(/\/$/,'');
+ const isProdHost=location.origin==='https://friendx.top';
+ const enabled=isProdHost?(q.get('staging')!=='0'):(q.get('staging')==='1');
+ if(!enabled)return;
+ const apiBase=(q.get('api')||(isProdHost?'https://friendx.top/app-api':'http://127.0.0.1:14003')).replace(/\/$/,'');
+ const idBase=(q.get('id')||(isProdHost?'https://id.friendx.top':'http://127.0.0.1:14035')).replace(/\/$/,'');
  const hist=document.querySelector('.chat-history');
  const input=document.querySelector('.composer input');
  const sendBtn=document.querySelector('.composer .send');
@@ -39,8 +42,8 @@ function trusted(v){try{const u=new URL(v);return u.protocol==='https:'&&!u.user
  let workspaceId=null,conversationId=null,sending=false;
  const b64u=buf=>btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
  const rand=(n=32)=>{const a=new Uint8Array(n);crypto.getRandomValues(a);return b64u(a)};
- const readTok=()=>{try{return JSON.parse(sessionStorage.getItem('fx_staging_tokens')||'null')}catch{return null}};
- const saveTok=t=>sessionStorage.setItem('fx_staging_tokens',JSON.stringify(t));
+ const readTok=()=>{try{return JSON.parse(sessionStorage.getItem('fx_app_tokens')||'null')}catch{return null}};
+ const saveTok=t=>sessionStorage.setItem('fx_app_tokens',JSON.stringify(t));
 
  async function startLogin(){
   const verifier=rand(48);
@@ -48,7 +51,7 @@ function trusted(v){try{const u=new URL(v);return u.protocol==='https:'&&!u.user
   const challenge=b64u(digest);
   const state=rand(24),nonce=rand(24);
   const redirect_uri=location.origin+'/app/callback';
-  sessionStorage.setItem('fx_staging_pkce',JSON.stringify({verifier,state,id_base:idBase,redirect_uri,return_to:location.pathname+location.search}));
+  sessionStorage.setItem('fx_app_pkce',JSON.stringify({verifier,state,id_base:idBase,redirect_uri,return_to:location.pathname+location.search}));
   const u=new URL(idBase+'/auth');
   u.search=new URLSearchParams({
    response_type:'code',client_id:'friendx-app',redirect_uri,
@@ -61,9 +64,9 @@ function trusted(v){try{const u=new URL(v);return u.protocol==='https:'&&!u.user
  async function validToken(){
   const t=readTok();if(!t)return null;
   if(Date.now()<t.expires_at)return t.access_token;
-  if(!t.refresh_token){sessionStorage.removeItem('fx_staging_tokens');return null;}
+  if(!t.refresh_token){sessionStorage.removeItem('fx_app_tokens');return null;}
   const r=await fetch(idBase+'/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',client_id:'friendx-app',refresh_token:t.refresh_token,resource:'urn:friendx:app-api'})});
-  if(!r.ok){sessionStorage.removeItem('fx_staging_tokens');return null;}
+  if(!r.ok){sessionStorage.removeItem('fx_app_tokens');return null;}
   const nt=await r.json();
   saveTok({access_token:nt.access_token,refresh_token:nt.refresh_token||null,expires_at:Date.now()+((nt.expires_in||300)-15)*1000});
   return nt.access_token;
@@ -74,7 +77,7 @@ function trusted(v){try{const u=new URL(v);return u.protocol==='https:'&&!u.user
   if(t&&(t.refresh_token||t.access_token)){
    try{await fetch(idBase+'/token/revocation',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:'friendx-app',token:t.refresh_token||t.access_token})})}catch{}
   }
-  sessionStorage.removeItem('fx_staging_tokens');
+  sessionStorage.removeItem('fx_app_tokens');
   workspaceId=null;conversationId=null;renderSignedOut();
  }
 

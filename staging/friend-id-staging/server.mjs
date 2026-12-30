@@ -18,6 +18,7 @@ export const NATIVE_APP_RESOURCE='urn:friendx:app-api';
 export const NATIVE_APP_AUDIENCE='friendx-app-api';
 export const NATIVE_APP_SCOPES=['openid','profile','offline_access','day1:read','day1:chat'];
 const NATIVE_APP_API_SCOPES=new Set(['day1:read','day1:chat']);
+const PROD_APP_ORIGIN='https://friendx.top';
 
 function safeEqual(a,b){
  if(typeof a!=='string'||typeof b!=='string')return false;
@@ -30,7 +31,7 @@ function isLoopbackHttp(u){
 }
 
 function isNativeAppRedirect(uri,stagingOrTest){
- if(uri==='top.friendx.wrapper:/oauth/callback')return true;
+ if(uri==='top.friendx.wrapper:/oauth/callback'||uri==='https://friendx.top/app/callback')return true;
  if(stagingOrTest){
   try{
    const u=new URL(uri);
@@ -132,10 +133,10 @@ export function makeServer(config,{test=false}={}){
   jwks:config.jwks,
   cookies:{keys:config.cookieKeys,long:{httpOnly:true,sameSite:'lax',secure:!insecureCookies},short:{httpOnly:true,sameSite:'lax',secure:!insecureCookies}},
   pkce:{required:()=>true},
-  scopes:["openid","profile","offline_access"],
+  scopes:['openid','profile','offline_access'],
   claims:{profile:['preferred_username','name']},
   rotateRefreshToken:true,
-  issueRefreshToken:async(_ctx,client,code)=>{
+  issueRefreshToken:async(_ctx,client)=>{
    if(client.clientId!==NATIVE_APP_CLIENT_ID)return false;
    return client.grantTypeAllowed('refresh_token');
   },
@@ -210,7 +211,6 @@ export function makeServer(config,{test=false}={}){
   renderError(ctx){ctx.type='html';ctx.body=errorPage('请求无法完成','请返回发起登录的产品重新开始。无效回调、权限或会话将被拒绝。');}
  });
 
- // When a RefreshToken is revoked, also revoke the entire grant so paired AccessTokens stop working immediately.
  provider.on('revocation.success',async(ctx)=>{
   try{
    const grantId=ctx.oidc?.entities?.RefreshToken?.grantId||ctx.oidc?.entities?.AccessToken?.grantId;
@@ -237,54 +237,12 @@ export function makeServer(config,{test=false}={}){
  };
  app.disable('x-powered-by');if(!insecureCookies)app.set('trust proxy','loopback');
 
- const extraFormActions=[];
- for(const c of config.clients){
-  if(c.client_id===NATIVE_APP_CLIENT_ID){
-   for(const u of c.redirect_uris)extraFormActions.push(u);
-  }
- }
- const formActionList=[
-  "'self'",
-  'https://chat.friendx.top','https://live.friendx.top',
-  'https://news.friendx.top/oidc/callback','https://skill.friendx.top/oidc/callback',
-  'https://experience.friendx.top/callback','https://office.friendx.top/workspace/callback',
-  ...extraFormActions
- ].join(' ');
-
- app.use((req,res,next)=>{
-  if(!insecureCookies&&(req.protocol!=='https'||req.hostname!=='id.friendx.top'))return res.sendStatus(400);
-  res.set('Cache-Control','no-store');
-  res.set('Referrer-Policy',req.path==='/register'||req.path==='/account'||req.path.startsWith('/account/')||req.path.startsWith('/interaction/')?'same-origin':'no-referrer');
-  res.set('X-Content-Type-Options','nosniff');
-  res.set('X-Frame-Options','DENY');
-  res.set('Content-Security-Policy',"default-src 'none'; script-src 'sha256-" + passwordScriptHash + "' https://id.friendx.top/friendx-menu.js; style-src 'unsafe-inline' https://id.friendx.top/friendx-menu.css; img-src https://id.friendx.top/friendx-menu-assets/; form-action " + formActionList + "; frame-ancestors 'none'; base-uri 'none'");
-  if(!insecureCookies)res.set('Strict-Transport-Security','max-age=31536000');
-  if(staging&&['/token','/token/revocation'].includes(req.path)){
-   const origin=req.headers.origin;
-   if(origin){
-    try{
-     const ou=new URL(origin);
-     if(isLoopbackHttp(ou)){
-      res.set('Access-Control-Allow-Origin',origin);
-      res.set('Vary','Origin');
-      res.set('Access-Control-Allow-Methods','POST, OPTIONS');
-      res.set('Access-Control-Allow-Headers','Content-Type');
-      if(req.method==='OPTIONS')return res.sendStatus(204);
-     }
-    }catch{}
-   }
-  }
-  if(req.method==='GET'&&req.path==='/auth'&&typeof req.query.client_id==='string'&&typeof req.query.redirect_uri==='string'){
-   const c=config.clients.find(c=>c.client_id===req.query.client_id&&c.login_entry&&c.redirect_uris.includes(req.query.redirect_uri));
-   if(c)res.cookie(returnHint,c.client_id,{httpOnly:true,secure:!insecureCookies,sameSite:'lax',path:'/',maxAge:900000});
-  }
-  next();
- });
-
- // Loopback-only authenticated introspection endpoint for FriendX App API.
+ // Direct loopback-only authenticated introspection endpoint (before HTTPS host check so local API can call 127.0.0.1:3935 directly).
  app.post('/internal/introspect',express.json({limit:'8kb'}),async(req,res)=>{
   const remote=req.socket.remoteAddress||'';
-  if(remote!=='127.0.0.1'&&remote!=='::1'&&remote!=='::ffff:127.0.0.1')return res.status(403).json({active:false});
+  const directLoopback=remote==='127.0.0.1'||remote==='::1'||remote==='::ffff:127.0.0.1';
+  const hasProxyHeaders=Boolean(req.headers['x-forwarded-for']||req.headers['x-forwarded-proto']||req.headers['x-forwarded-host']||req.headers['x-real-ip']);
+  if(!directLoopback||hasProxyHeaders)return res.status(403).json({active:false});
   if(!config.introspection_secret)return res.status(503).json({active:false,error:'introspection_not_configured'});
   const auth=req.headers.authorization;
   if(typeof auth!=='string'||!auth.startsWith('Bearer ')||!safeEqual(auth.slice(7),config.introspection_secret))return res.status(401).json({active:false});
@@ -314,6 +272,49 @@ export function makeServer(config,{test=false}={}){
   }catch{
    return res.json({active:false});
   }
+ });
+
+ const extraFormActions=[];
+ for(const c of config.clients){
+  if(c.client_id===NATIVE_APP_CLIENT_ID){
+   for(const u of c.redirect_uris)extraFormActions.push(u);
+  }
+ }
+ const formActionList=[
+  "'self'",
+  'https://chat.friendx.top','https://live.friendx.top',
+  'https://news.friendx.top/oidc/callback','https://skill.friendx.top/oidc/callback',
+  'https://experience.friendx.top/callback','https://office.friendx.top/workspace/callback',
+  ...extraFormActions
+ ].join(' ');
+
+ app.use((req,res,next)=>{
+  if(!insecureCookies&&(req.protocol!=='https'||req.hostname!=='id.friendx.top'))return res.sendStatus(400);
+  res.set('Cache-Control','no-store');
+  res.set('Referrer-Policy',req.path==='/register'||req.path==='/account'||req.path.startsWith('/account/')||req.path.startsWith('/interaction/')?'same-origin':'no-referrer');
+  res.set('X-Content-Type-Options','nosniff');
+  res.set('X-Frame-Options','DENY');
+  res.set('Content-Security-Policy',"default-src 'none'; script-src 'sha256-" + passwordScriptHash + "' https://id.friendx.top/friendx-menu.js; style-src 'unsafe-inline' https://id.friendx.top/friendx-menu.css; img-src https://id.friendx.top/friendx-menu-assets/; form-action " + formActionList + "; frame-ancestors 'none'; base-uri 'none'");
+  if(!insecureCookies)res.set('Strict-Transport-Security','max-age=31536000');
+  if(['/token','/token/revocation'].includes(req.path)){
+   const origin=req.headers.origin;
+   let allowCors=origin===PROD_APP_ORIGIN;
+   if(!allowCors&&staging&&origin){
+    try{allowCors=isLoopbackHttp(new URL(origin));}catch{}
+   }
+   if(allowCors){
+    res.set('Access-Control-Allow-Origin',origin);
+    res.set('Vary','Origin');
+    res.set('Access-Control-Allow-Methods','POST, OPTIONS');
+    res.set('Access-Control-Allow-Headers','Content-Type');
+    if(req.method==='OPTIONS')return res.sendStatus(204);
+   }
+  }
+  if(req.method==='GET'&&req.path==='/auth'&&typeof req.query.client_id==='string'&&typeof req.query.redirect_uri==='string'){
+   const c=config.clients.find(c=>c.client_id===req.query.client_id&&c.login_entry&&c.redirect_uris.includes(req.query.redirect_uri));
+   if(c)res.cookie(returnHint,c.client_id,{httpOnly:true,secure:!insecureCookies,sameSite:'lax',path:'/',maxAge:900000});
+  }
+  next();
  });
 
  app.get('/',async(_req,res)=>res.type('html').send(homepage({registrationEnabled:regEnabled,accountCenter:!!center,quota:await quota(),products})));
@@ -349,14 +350,14 @@ export function makeServer(config,{test=false}={}){
   store.accountSet(account.id,account.name,account.registeredAt,account.memberNo);
   let result={login:{accountId:account.id}};
   if(params.client_id===NATIVE_APP_CLIENT_ID){
-   const scopes=(params.scope||"").split(/\s+/).filter(Boolean);
+   const scopes=(params.scope||'').split(/\s+/).filter(Boolean);
    const allowed=new Set(NATIVE_APP_SCOPES);
-   if(scopes.includes("openid")&&scopes.every(x=>allowed.has(x))){
+   if(scopes.includes('openid')&&scopes.every(x=>allowed.has(x))){
     const grant=new provider.Grant({accountId:account.id,clientId:params.client_id});
     const oidcScopes=scopes.filter(x=>!NATIVE_APP_API_SCOPES.has(x));
     const apiScopes=scopes.filter(x=>NATIVE_APP_API_SCOPES.has(x));
-    grant.addOIDCScope(oidcScopes.join(" "));
-    if(apiScopes.length)grant.addResourceScope(NATIVE_APP_RESOURCE,apiScopes.join(" "));
+    grant.addOIDCScope(oidcScopes.join(' '));
+    if(apiScopes.length)grant.addResourceScope(NATIVE_APP_RESOURCE,apiScopes.join(' '));
     result.consent={grantId:await grant.save()};
    }
   }
@@ -443,8 +444,8 @@ async function main(){
  if(!file.isFile()||(file.mode&0o077)!==0)throw Error('private config must be mode 0600');
  const config=JSON.parse(fs.readFileSync(cfgPath,'utf8'));
  const s=makeServer(config);
- const server=s.app.listen(config.port,'127.0.0.1',()=>console.log('Friend ID staging listening on loopback port '+config.port+'; configured clients '+config.clients.length));
+ const server=s.app.listen(config.port,'127.0.0.1',()=>console.log('Friend ID listening on loopback port '+config.port+'; configured clients '+config.clients.length));
  const stop=()=>server.close(()=>{s.close();process.exit(0)});
  process.once('SIGINT',stop);process.once('SIGTERM',stop);
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch((e)=>{console.error('Friend ID staging startup failed:',e?.message||'inspect config');process.exit(1)});
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch((e)=>{console.error('Friend ID startup failed:',e?.message||'inspect private configuration');process.exit(1)});
