@@ -3,6 +3,7 @@ import CryptoKit
 import Foundation
 import Security
 import SwiftUI
+import UIKit
 
 struct FriendXConfig {
     let apiBase: URL
@@ -191,7 +192,7 @@ private final class WebAuthAnchor: NSObject, ASWebAuthenticationPresentationCont
         UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .flatMap { $0.windows }
-            .first(where: .isKeyWindow) ?? ASPresentationAnchor()
+            .first(where: { $0.isKeyWindow }) ?? ASPresentationAnchor()
     }
 }
 
