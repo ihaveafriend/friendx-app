@@ -1,0 +1,10 @@
+import fs from 'node:fs';
+import { generateKeyPairSync,randomBytes } from 'node:crypto';
+const path=process.argv[2];
+if(!path)throw Error('Usage: node init.mjs /private/config.json');
+const {privateKey}=generateKeyPairSync('rsa',{modulusLength:3072});
+const jwk=privateKey.export({format:'jwk'});
+Object.assign(jwk,{kid:randomBytes(12).toString('hex'),use:'sig',alg:'RS256'});
+const cfg={issuer:'https://id.friendx.top',port:3935,legacy:'http://127.0.0.1:3910',db:'./friend-id.sqlite',cookieKeys:[randomBytes(48).toString('base64url'),randomBytes(48).toString('base64url')],jwks:{keys:[jwk]},clients:[],registration_enabled:false,account_center:{enabled:false},catalogue:[]};
+fs.writeFileSync(path,JSON.stringify(cfg,null,2)+'\n',{mode:0o600,flag:'wx'});
+console.log('New private config created, no enabled relying parties.');

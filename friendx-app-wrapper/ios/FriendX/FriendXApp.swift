@@ -35,6 +35,8 @@ struct AppShell: View {
         ProductTab("tasks", "Tasks", "checkmark.square"),
         ProductTab("agents", "Agents", "person.2")
     ]
+    @StateObject private var day1 = Day1StagingViewModel()
+    @State private var draft = ""
     @State private var selected = "day1"
     @State private var day1Placeholder = true
     private let logoIDs: Set<String> = ["model", "check", "home", "day1", "news", "free", "skill", "pass", "browser", "connect", "id", "drive", "voice", "world", "collector", "chat", "live", "office", "experience"]
@@ -58,6 +60,9 @@ struct AppShell: View {
                             }.accessibilityElement(children: .combine)
                             Spacer()
                             Menu {
+                                if day1.isEnabled && day1.isSignedIn {
+                                    Button("退出登录", role: .destructive) { Task { await day1.signOut() } }
+                                }
                                 Button("打开原官网") { selected = "home"; navigate(URL(string: "https://friendx.top/")!) }
                                 Button("Day1 官网介绍") { selected = "day1"; navigate(URL(string: "https://friendx.top/#day1")!) }
                                 Button("全屏网页") { fullScreen = true }
@@ -67,20 +72,7 @@ struct AppShell: View {
                         }.padding(.horizontal, 16).padding(.vertical, 6)
                     }
                     if day1Placeholder {
-                        VStack(spacing: 0) {
-                            Text("Day1 对话待接入").font(.caption2).foregroundStyle(.secondary).padding(.top, 10)
-                            Spacer(minLength: 0)
-                            HStack(spacing: 9) {
-                                Image(systemName: "plus").font(.title2)
-                                Text("和 Day1 聊聊…").font(.body)
-                                Spacer()
-                                Image(systemName: "mic").font(.title2)
-                                Image(systemName: "arrow.up").font(.title3.bold()).frame(width: 37, height: 37).background(Color.primary.opacity(0.08), in: Circle())
-                            }.foregroundStyle(.secondary).padding(6).padding(.leading, 8)
-                             .background(.regularMaterial, in: Capsule()).overlay(Capsule().strokeBorder(Color.primary.opacity(0.1)))
-                             .padding(.horizontal, 17).padding(.bottom, 8)
-                             .accessibilityLabel("Day1 对话尚未接通，输入与发送不可用")
-                        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                        day1ConversationSurface
                     } else {
                         FriendXWebView(target: target, navigationID: navigationID)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -132,6 +124,90 @@ struct AppShell: View {
         }.task { await refreshDirectory() }
     }
 
+    @ViewBuilder
+    private var day1ConversationSurface: some View {
+        VStack(spacing: 0) {
+            if !day1.isEnabled {
+                Text("Day1 对话待接入").font(.caption2).foregroundStyle(.secondary).padding(.top, 10)
+                Spacer(minLength: 0)
+                HStack(spacing: 9) {
+                    Image(systemName: "plus").font(.title2)
+                    Text("和 Day1 聊聊…").font(.body)
+                    Spacer()
+                    Image(systemName: "mic").font(.title2)
+                    Image(systemName: "arrow.up").font(.title3.bold()).frame(width: 37, height: 37).background(Color.primary.opacity(0.08), in: Circle())
+                }.foregroundStyle(.secondary).padding(6).padding(.leading, 8)
+                 .background(.regularMaterial, in: Capsule()).overlay(Capsule().strokeBorder(Color.primary.opacity(0.1)))
+                 .padding(.horizontal, 17).padding(.bottom, 8)
+                 .accessibilityLabel("Day1 对话尚未接通，输入与发送不可用")
+            } else if !day1.isSignedIn {
+                Button { Task { await day1.signIn() } } label: {
+                    Text("使用 Friend ID 登录以开始 Day1 对话").font(.caption).foregroundStyle(.secondary).padding(.top, 14)
+                }.buttonStyle(.plain)
+                if let err = day1.errorMessage {
+                    Text(err).font(.caption2).foregroundStyle(.secondary).padding(.top, 4)
+                }
+                Spacer(minLength: 0)
+                HStack(spacing: 9) {
+                    Image(systemName: "plus").font(.title2)
+                    Text("登录后和 Day1 聊聊…").font(.body)
+                    Spacer()
+                    Image(systemName: "mic").font(.title2)
+                    Button { Task { await day1.signIn() } } label: {
+                        Image(systemName: "arrow.up").font(.title3.bold()).frame(width: 37, height: 37).background(Color.primary.opacity(0.08), in: Circle())
+                    }.buttonStyle(.plain)
+                }.foregroundStyle(.secondary).padding(6).padding(.leading, 8)
+                 .background(.regularMaterial, in: Capsule()).overlay(Capsule().strokeBorder(Color.primary.opacity(0.1)))
+                 .padding(.horizontal, 17).padding(.bottom, 8)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 10) {
+                        if day1.messages.isEmpty && day1.statusText.isEmpty {
+                            Text("已登录，开始和 Day1 对话").font(.caption2).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 10)
+                        }
+                        ForEach(day1.messages) { msg in
+                            HStack {
+                                if msg.role == "user" { Spacer(minLength: 40) }
+                                Text(msg.content)
+                                    .font(.body)
+                                    .textSelection(.enabled)
+                                    .padding(.horizontal, 12).padding(.vertical, 8)
+                                    .background(msg.role == "user" ? Color.primary.opacity(0.08) : Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
+                                if msg.role != "user" { Spacer(minLength: 40) }
+                            }
+                        }
+                        if !day1.statusText.isEmpty {
+                            Text(day1.statusText).font(.caption2).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                        }
+                        if let err = day1.errorMessage {
+                            Text(err).font(.caption2).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                        }
+                    }.padding(.horizontal, 17).padding(.vertical, 10)
+                }
+                HStack(spacing: 9) {
+                    Image(systemName: "plus").font(.title2).foregroundStyle(.secondary)
+                    TextField("和 Day1 聊聊…", text: $draft)
+                        .textFieldStyle(.plain)
+                        .disabled(day1.isSending)
+                        .onSubmit {
+                            let text = draft; draft = ""
+                            Task { await day1.sendMessage(text) }
+                        }
+                    Image(systemName: "mic").font(.title2).foregroundStyle(.secondary)
+                    Button {
+                        let text = draft; draft = ""
+                        Task { await day1.sendMessage(text) }
+                    } label: {
+                        Image(systemName: "arrow.up").font(.title3.bold()).frame(width: 37, height: 37)
+                            .background(Color.primary.opacity(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || day1.isSending ? 0.08 : 0.16), in: Circle())
+                    }.buttonStyle(.plain).disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || day1.isSending)
+                }.padding(6).padding(.leading, 8)
+                 .background(.regularMaterial, in: Capsule()).overlay(Capsule().strokeBorder(Color.primary.opacity(0.1)))
+                 .padding(.horizontal, 17).padding(.bottom, 8)
+            }
+        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
     @ViewBuilder private func productLogo(_ id: String, size: CGFloat) -> some View {
         if logoIDs.contains(id) {
             Image("Product-" + id).resizable().scaledToFit().frame(width: size, height: size).clipShape(RoundedRectangle(cornerRadius: size/4))
@@ -150,7 +226,6 @@ struct AppShell: View {
     private func navigate(_ url: URL) {
         guard FriendXNavigation.isTrusted(url) else { return }
         day1Placeholder = false; target = url; navigationID = UUID()
-        // Live can enter full screen using the native top menu; no changes to actual meeting page.
     }
 
     @MainActor

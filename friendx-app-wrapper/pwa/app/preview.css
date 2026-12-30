@@ -11,3 +11,11 @@ main{display:flex;flex-direction:column;align-items:stretch;justify-content:flex
 .dock>*{min-height:54px}.dock svg{width:27px;height:27px}.dock{padding:5px}
 .catalog .row{gap:12px;padding:10px 6px;min-height:50px}.row img{width:31px;height:31px;border-radius:8px;object-fit:contain}.row .spacer-logo{width:31px;height:31px;display:block;flex:none}
 .row small{font-size:10px}.row strong{font-size:15px}
+
+/* Staging chat message rows (only created when ?staging=1 is active). */
+.chat-history{overflow-y:auto;display:flex;flex-direction:column;gap:8px}
+.fx-status-bar{display:flex;justify-content:center;align-items:center;gap:10px;margin-bottom:4px}
+.fx-auth-link{border:0;background:transparent;color:#556058;font-size:12px;text-decoration:underline;cursor:pointer;padding:4px 6px}
+.fx-msg{display:flex;text-align:left}.fx-user{justify-content:flex-end}.fx-assistant{justify-content:flex-start}
+.fx-bubble{max-width:82%;padding:9px 12px;border-radius:16px;font-size:15px;line-height:1.45;white-space:pre-wrap;word-break:break-word;background:#fff;border:1px solid #e6eae7;color:#191c1b}
+.fx-user .fx-bubble{background:#e9eeea;border-color:#dfe5df}

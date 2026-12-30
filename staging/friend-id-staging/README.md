@@ -1,0 +1,23 @@
+# Friend ID v0.1 deployment candidate
+
+SCOPE: OIDC identity gateway uses existing loopback Chat POST /api/login and GET /api/me. Requires same stable Chat ID, human, hasPassword=true, isUserAccount=true. No copied password hash or stored password; legacy bearer used only to verify /api/me then discarded (Chat issues token normally; future verification-only/revoke endpoint desirable). No second account store. Existing registration continues at https://chat.friendx.top/ with recovery code native to Chat. First actual Chat registration timestamp preserved when provided, separate Friend ID login timestamps; no invented cutoff/rewards. Subject is exact original Chat account ID. No new authorization to room or product: clients preserve their ACLs independently.
+
+Initial deployment defaults to zero clients. Public landing, /healthz, discovery and public JWKS only. Authentication grants fail closed until exact client callback approved and configured; no fake client/user in production. Tests use local fixtures only. No actual Chat/Live/VPS integration tested by this package.
+
+BUILD: Node >=24. Run npm ci from locked dependencies. npm test runs local simulated legacy backend only. TEST-RESULT.txt records actual outcomes.
+
+DEPLOYMENT (authorized operator only; separate service/source/config, no production Chat/Live changes):
+1. Extract to /opt/friend-id, root-owned sources readable by service user, no world-writable source. Use npm ci --omit=dev. Check node path and verify port 3935 is still free. Set correct ExecStart in service if node differs from /usr/bin/node.
+2. Create service user if not already present:
+   useradd --system --home /var/lib/friend-id --shell /usr/sbin/nologin friend-id
+   install -d -m 0700 -o friend-id -g friend-id /var/lib/friend-id
+   sudo -u friend-id sh -c 'cd /var/lib/friend-id && /usr/bin/node /opt/friend-id/init.mjs /var/lib/friend-id/config.json'
+   Fresh private config generated ONLY on server. Mode 0600; do not print/share config or private key; never regenerate keys every restart.
+3. Copy friend-id.service into /etc/systemd/system/, systemctl daemon-reload, systemctl start friend-id. Confirm active; health/discovery locally:
+   curl -fsS -H 'Host: id.friendx.top' -H 'X-Forwarded-Proto: https' http://127.0.0.1:3935/healthz
+   curl -fsS -H 'Host: id.friendx.top' -H 'X-Forwarded-Proto: https' http://127.0.0.1:3935/.well-known/openid-configuration
+   health enabledClients=0.
+4. Add exact id.friendx.top DNS A to verified VPS. Configure NEW Nginx HTTP vhost for ACME only/HTTPS redirect and acquire separate cert via existing Certbot procedure. No plaintext login or reverse proxy under HTTP. Install isolated TLS vhost as per nginx.sample.conf only after cert exists. nginx -t before reload; never touch existing vhosts/certificates. Public HTTPS health/discovery must confirm issuer=https://id.friendx.top and valid TLS. JWKS contains public keys (never private d,p,q). Config and SQLite backups as sensitive secrets, consistent snapshots.
+5. Real client registration requires actual approved callback: private config clients array with an entry client_id=friend-live, client_name=Friend Live, redirect_uris=[exact HTTPS callback on live.friendx.top], token_endpoint_auth_method=client_secret_basic, client_secret generated at server with openssl rand -hex 32. Confirm callback first (no guess). Share secret ONLY via approved secure delivery to Live backend; never chat/frontend. Same for Chat when ready. Restart Friend ID only. Nginx should overwrite forwarded headers, no query/body logging. Client uses OIDC auth code+PKCE S256, state, nonce. Server code exchange Basic client secret; verify issuer, signature, audience, expiry, nonce; map immutable issuer+sub not nickname; independent product HttpOnly Secure cookie and permissions.
+6. Product owner acceptance: real user's existing Chat login at ID from product redirect; second product uses same ID with no second password; iPhone and desktop; separate users cannot see each other's resources; no change to existing Chat or rooms. Verify old role and invite policies; reject unknown/unmapped legacy accounts instead of matching by nickname.
+7. Limits: candidate is not audited identity infrastructure. Provider session 30m, access/ID tokens 5m, no offline refresh. Already authenticated ID sessions don't continuously check Chat account bans; product sessions require bounded TTL, account-disable hooks/revocation and logout coordination. Integrate coordinated revocation before retiring old login. TLS and VPS integration require separate validation; no claims of actual online deployment from this package.
